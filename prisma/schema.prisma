@@ -1,0 +1,609 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── ENUMS ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  GUEST
+  CONTRIBUTOR
+  VERIFIER
+  AUDITOR
+  ADMIN
+}
+
+enum GuideStatus {
+  DRAFT
+  PENDING_REVIEW
+  UNDER_REVIEW
+  PUBLISHED
+  NEEDS_REVISION
+  ARCHIVED
+}
+
+enum PanelVerdict {
+  APPROVED
+  REJECTED
+}
+
+enum VoteDecision {
+  APPROVE
+  REJECT
+}
+
+enum DisputeType {
+  CONTENT_ACCURACY
+  HIERARCHY_PLACEMENT
+  VERIFIER_MISCONDUCT
+  VOTE_MANIPULATION
+  DUPLICATE_GUIDE
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum AdStatus {
+  PENDING
+  ACTIVE
+  PAUSED
+  REJECTED
+}
+
+// ─── USER & AUTH ──────────────────────────────────────────────────────────────
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  emailVerified  DateTime?
+  name           String?
+  image          String?
+  passwordHash   String?
+  role           Role      @default(CONTRIBUTOR)
+  reputation     Int       @default(0)
+  isSuspended    Boolean   @default(false)
+  suspendedAt    DateTime?
+  suspendedUntil DateTime?
+  lastDisputeAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  accounts               Account[]
+  sessions               Session[]
+  guidesAuthored         Guide[]
+  guideVersionsAuthored  GuideVersion[]
+  methodsAuthored        Method[]
+  methodVersionsAuthored MethodVersion[]
+  verifierQualifications VerifierQualification[]
+  testAttempts           VerifierTestAttempt[]
+  panelMemberships       PanelMember[]
+  votes                  VerificationVote[]
+  verifierWarnings       VerifierWarning[]
+  comments               Comment[]
+  guideRatings           GuideRating[]
+  productRatings         ProductRating[]
+  readingProgress        ReadingProgress[]
+  disputesOpened         Dispute[]               @relation("DisputeOpener")
+  disputesAudited        Dispute[]               @relation("DisputeAuditor")
+  disputeVotes           DisputeVote[]
+  hierarchiesOwned       Hierarchy[]             @relation("HierarchyOwner")
+  hierarchyModerations   HierarchyModerator[]
+  notifications          Notification[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── SUBJECT & HIERARCHY ──────────────────────────────────────────────────────
+
+model Subject {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  hierarchies            Hierarchy[]
+  verifierQualifications VerifierQualification[]
+  verifierTests          VerifierTest[]
+}
+
+model Hierarchy {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String?
+  subjectId   String
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subject    Subject              @relation(fields: [subjectId], references: [id])
+  owner      User                 @relation("HierarchyOwner", fields: [ownerId], references: [id])
+  levels     HierarchyLevel[]
+  moderators HierarchyModerator[]
+  guideLinks GuideHierarchyLink[]
+}
+
+model HierarchyModerator {
+  hierarchyId String
+  userId      String
+  grantedAt   DateTime @default(now())
+
+  hierarchy Hierarchy @relation(fields: [hierarchyId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@id([hierarchyId, userId])
+}
+
+model HierarchyLevel {
+  id                String @id @default(cuid())
+  hierarchyId       String
+  levelNumber       Int
+  name              String?
+  description       String?
+  reviewWindowHours Int    @default(72)
+  downvoteThreshold Int    @default(10)
+
+  hierarchy  Hierarchy          @relation(fields: [hierarchyId], references: [id])
+  guideLinks GuideHierarchyLink[]
+
+  @@unique([hierarchyId, levelNumber])
+}
+
+// ─── GUIDE ────────────────────────────────────────────────────────────────────
+
+model Guide {
+  id               String      @id @default(cuid())
+  slug             String      @unique
+  title            String
+  summary          String
+  status           GuideStatus @default(DRAFT)
+  authorId         String
+  currentVersionId String?     @unique
+  bodySnapshot     String      @default("")
+  viewCount        Int         @default(0)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  author          User                 @relation(fields: [authorId], references: [id])
+  currentVersion  GuideVersion?        @relation("CurrentVersion", fields: [currentVersionId], references: [id])
+  versions        GuideVersion[]       @relation("GuideVersions")
+  methods         Method[]
+  hierarchyLinks  GuideHierarchyLink[]
+  prerequisites   GuidePrerequisite[]  @relation("GuidePrereqs")
+  prerequisiteFor GuidePrerequisite[]  @relation("PrereqFor")
+  wikiLinks       GuideWikiLink[]      @relation("LinkSource")
+  wikiLinkedBy    GuideWikiLink[]      @relation("LinkTarget")
+  panels          VerificationPanel[]
+  comments        Comment[]
+  ratings         GuideRating[]
+  readingProgress ReadingProgress[]
+  disputes        Dispute[]
+  advertisements  GuideAdvertisement[]
+  spinoffSource   GuideSpinoff?        @relation("SpinoffOriginal")
+  spinoffResult   GuideSpinoff?        @relation("SpinoffNew")
+}
+
+model GuideVersion {
+  id              String   @id @default(cuid())
+  guideId         String
+  authorId        String
+  versionNumber   Int
+  title           String
+  summary         String
+  body            String
+  materialsNeeded String?
+  changeNote      String?
+  createdAt       DateTime @default(now())
+
+  guide      Guide               @relation("GuideVersions", fields: [guideId], references: [id])
+  author     User                @relation(fields: [authorId], references: [id])
+  currentFor Guide?              @relation("CurrentVersion")
+  panels     VerificationPanel[]
+
+  @@unique([guideId, versionNumber])
+}
+
+model GuideHierarchyLink {
+  id          String   @id @default(cuid())
+  guideId     String
+  hierarchyId String
+  levelId     String
+  isPrimary   Boolean  @default(false)
+  addedAt     DateTime @default(now())
+
+  guide     Guide          @relation(fields: [guideId], references: [id])
+  hierarchy Hierarchy      @relation(fields: [hierarchyId], references: [id])
+  level     HierarchyLevel @relation(fields: [levelId], references: [id])
+
+  @@unique([guideId, hierarchyId])
+}
+
+model GuidePrerequisite {
+  guideId        String
+  prerequisiteId String
+  addedAt        DateTime @default(now())
+
+  guide        Guide @relation("GuidePrereqs", fields: [guideId], references: [id])
+  prerequisite Guide @relation("PrereqFor", fields: [prerequisiteId], references: [id])
+
+  @@id([guideId, prerequisiteId])
+}
+
+model GuideWikiLink {
+  id         String   @id @default(cuid())
+  sourceId   String
+  targetId   String
+  anchorText String?
+  createdAt  DateTime @default(now())
+
+  source Guide @relation("LinkSource", fields: [sourceId], references: [id])
+  target Guide @relation("LinkTarget", fields: [targetId], references: [id])
+
+  @@unique([sourceId, targetId])
+}
+
+// ─── METHODS ──────────────────────────────────────────────────────────────────
+
+model Method {
+  id               String      @id @default(cuid())
+  guideId          String
+  slug             String
+  title            String
+  summary          String
+  status           GuideStatus @default(DRAFT)
+  authorId         String
+  currentVersionId String?     @unique
+  order            Int         @default(0)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  guide          Guide           @relation(fields: [guideId], references: [id])
+  author         User            @relation(fields: [authorId], references: [id])
+  currentVersion MethodVersion?  @relation("MethodCurrentVersion", fields: [currentVersionId], references: [id])
+  versions       MethodVersion[] @relation("MethodVersions")
+
+  @@unique([guideId, slug])
+}
+
+model MethodVersion {
+  id            String   @id @default(cuid())
+  methodId      String
+  authorId      String
+  versionNumber Int
+  title         String
+  summary       String
+  body          String
+  changeNote    String?
+  createdAt     DateTime @default(now())
+
+  method     Method  @relation("MethodVersions", fields: [methodId], references: [id])
+  author     User    @relation(fields: [authorId], references: [id])
+  currentFor Method? @relation("MethodCurrentVersion")
+
+  @@unique([methodId, versionNumber])
+}
+
+// ─── VERIFIER SYSTEM ──────────────────────────────────────────────────────────
+
+model VerifierQualification {
+  id        String    @id @default(cuid())
+  userId    String
+  subjectId String
+  maxLevel  Int
+  earnedAt  DateTime  @default(now())
+  revokedAt DateTime?
+  isActive  Boolean   @default(true)
+
+  user     User                  @relation(fields: [userId], references: [id])
+  subject  Subject               @relation(fields: [subjectId], references: [id])
+  attempts VerifierTestAttempt[]
+
+  @@unique([userId, subjectId])
+}
+
+model VerifierTest {
+  id           String   @id @default(cuid())
+  subjectId    String
+  level        Int
+  title        String
+  description  String?
+  questions    Json
+  passingScore Int      @default(70)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subject  Subject               @relation(fields: [subjectId], references: [id])
+  attempts VerifierTestAttempt[]
+
+  @@unique([subjectId, level])
+}
+
+model VerifierTestAttempt {
+  id              String    @id @default(cuid())
+  qualificationId String?
+  testId          String
+  userId          String
+  score           Int
+  passed          Boolean
+  answers         Json
+  attemptedAt     DateTime  @default(now())
+  nextRetryAt     DateTime?
+
+  qualification VerifierQualification? @relation(fields: [qualificationId], references: [id])
+  test          VerifierTest           @relation(fields: [testId], references: [id])
+  user          User                   @relation(fields: [userId], references: [id])
+}
+
+model VerificationPanel {
+  id             String        @id @default(cuid())
+  guideId        String
+  guideVersionId String
+  subjectId      String
+  levelNumber    Int
+  status         String        @default("OPEN")
+  verdict        PanelVerdict?
+  panelSize      Int
+  deadlineAt     DateTime
+  decidedAt      DateTime?
+  createdAt      DateTime      @default(now())
+
+  guide        Guide              @relation(fields: [guideId], references: [id])
+  guideVersion GuideVersion       @relation(fields: [guideVersionId], references: [id])
+  members      PanelMember[]
+  votes        VerificationVote[]
+}
+
+model PanelMember {
+  panelId String
+  userId  String
+  addedAt DateTime @default(now())
+
+  panel VerificationPanel @relation(fields: [panelId], references: [id])
+  user  User              @relation(fields: [userId], references: [id])
+  vote  VerificationVote?
+
+  @@id([panelId, userId])
+}
+
+model VerificationVote {
+  id            String       @id @default(cuid())
+  panelId       String
+  voterId       String
+  decision      VoteDecision
+  justification String
+  votedAt       DateTime     @default(now())
+
+  panel  VerificationPanel @relation(fields: [panelId], references: [id])
+  voter  User              @relation(fields: [voterId], references: [id])
+  member PanelMember       @relation(fields: [panelId, voterId], references: [panelId, userId])
+
+  @@unique([panelId, voterId])
+}
+
+model VerifierWarning {
+  id       String   @id @default(cuid())
+  userId   String
+  reason   String
+  panelId  String?
+  issuedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// ─── COMMUNITY ────────────────────────────────────────────────────────────────
+
+model GuideRating {
+  userId  String
+  guideId String
+  value   Int
+  ratedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id])
+  guide Guide @relation(fields: [guideId], references: [id])
+
+  @@id([userId, guideId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  guideId   String
+  authorId  String
+  parentId  String?
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  isDeleted Boolean  @default(false)
+
+  guide   Guide     @relation(fields: [guideId], references: [id])
+  author  User      @relation(fields: [authorId], references: [id])
+  parent  Comment?  @relation("Replies", fields: [parentId], references: [id])
+  replies Comment[] @relation("Replies")
+}
+
+model ReadingProgress {
+  userId       String
+  guideId      String
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+  lastViewedAt DateTime  @default(now())
+
+  user  User  @relation(fields: [userId], references: [id])
+  guide Guide @relation(fields: [guideId], references: [id])
+
+  @@id([userId, guideId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  linkPath  String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// ─── DISPUTE SYSTEM ───────────────────────────────────────────────────────────
+
+model Dispute {
+  id          String        @id @default(cuid())
+  type        DisputeType
+  status      DisputeStatus @default(OPEN)
+  openerId    String
+  guideId     String?
+  panelId     String?
+  description String
+  evidence    String?
+  auditorId   String?
+  resolution  String?
+  resolvedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  opener  User          @relation("DisputeOpener", fields: [openerId], references: [id])
+  auditor User?         @relation("DisputeAuditor", fields: [auditorId], references: [id])
+  guide   Guide?        @relation(fields: [guideId], references: [id])
+  votes   DisputeVote[]
+  spinoff GuideSpinoff?
+}
+
+model DisputeVote {
+  id        String   @id @default(cuid())
+  disputeId String
+  userId    String
+  decision  String
+  reason    String
+  votedAt   DateTime @default(now())
+
+  dispute Dispute @relation(fields: [disputeId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([disputeId, userId])
+}
+
+model GuideSpinoff {
+  id              String   @id @default(cuid())
+  disputeId       String   @unique
+  originalGuideId String   @unique
+  newGuideId      String   @unique
+  reason          String
+  createdAt       DateTime @default(now())
+
+  dispute       Dispute @relation(fields: [disputeId], references: [id])
+  originalGuide Guide   @relation("SpinoffOriginal", fields: [originalGuideId], references: [id])
+  newGuide      Guide   @relation("SpinoffNew", fields: [newGuideId], references: [id])
+}
+
+// ─── ADVERTISING ──────────────────────────────────────────────────────────────
+
+model Advertiser {
+  id           String   @id @default(cuid())
+  name         String
+  contactEmail String
+  website      String?
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+
+  products Product[]
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  advertiserId String
+  name         String
+  description  String?
+  affiliateUrl String
+  imageUrl     String?
+  createdAt    DateTime @default(now())
+
+  advertiser Advertiser           @relation(fields: [advertiserId], references: [id])
+  guideLinks GuideAdvertisement[]
+  ratings    ProductRating[]
+}
+
+model GuideAdvertisement {
+  id            String    @id @default(cuid())
+  guideId       String
+  productId     String
+  status        AdStatus  @default(PENDING)
+  relevanceNote String?
+  approvedAt    DateTime?
+  rank          Float     @default(0)
+  clickCount    Int       @default(0)
+  createdAt     DateTime  @default(now())
+
+  guide   Guide     @relation(fields: [guideId], references: [id])
+  product Product   @relation(fields: [productId], references: [id])
+  clicks  AdClick[]
+
+  @@unique([guideId, productId])
+}
+
+model ProductRating {
+  userId    String
+  productId String
+  guideId   String
+  value     Int
+  comment   String?
+  ratedAt   DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@id([userId, productId, guideId])
+}
+
+model AdClick {
+  id        String   @id @default(cuid())
+  adId      String
+  userId    String?
+  clickedAt DateTime @default(now())
+  ipHash    String?
+
+  ad GuideAdvertisement @relation(fields: [adId], references: [id])
+}
