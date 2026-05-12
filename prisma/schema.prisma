@@ -96,6 +96,9 @@ model User {
   hierarchiesOwned       Hierarchy[]             @relation("HierarchyOwner")
   hierarchyModerations   HierarchyModerator[]
   notifications          Notification[]
+  blocksAuthored            Block[]
+  blockVariantVotes         BlockVariantVote[]
+  guideContextDefaultVotes  GuideContextDefaultVote[]
 }
 
 model Account {
@@ -223,6 +226,8 @@ model Guide {
   advertisements  GuideAdvertisement[]
   spinoffSource   GuideSpinoff?        @relation("SpinoffOriginal")
   spinoffResult   GuideSpinoff?        @relation("SpinoffNew")
+  contextKeys     GuideContextKey[]
+  blockRefs       GuideBlock[]
 }
 
 model GuideVersion {
@@ -606,4 +611,126 @@ model AdClick {
   ipHash    String?
 
   ad GuideAdvertisement @relation(fields: [adId], references: [id])
+}
+
+// ─── CONTEXT SYSTEM ───────────────────────────────────────────────────────────
+
+model ContextKey {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  label       String
+  description String?
+  createdAt   DateTime @default(now())
+
+  values           ContextValue[]
+  guideContextKeys GuideContextKey[]
+}
+
+model ContextValue {
+  id           String   @id @default(cuid())
+  contextKeyId String
+  slug         String
+  label        String
+  createdAt    DateTime @default(now())
+
+  contextKey           ContextKey                @relation(fields: [contextKeyId], references: [id], onDelete: Cascade)
+  guideContextDefaults GuideContextKey[]         @relation("DefaultValue")
+  defaultVotes         GuideContextDefaultVote[]
+
+  @@unique([contextKeyId, slug])
+}
+
+model GuideContextKey {
+  id             String   @id @default(cuid())
+  guideId        String
+  contextKeyId   String
+  defaultValueId String?
+  createdAt      DateTime @default(now())
+
+  guide        Guide         @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  contextKey   ContextKey    @relation(fields: [contextKeyId], references: [id])
+  defaultValue ContextValue? @relation("DefaultValue", fields: [defaultValueId], references: [id])
+  votes        GuideContextDefaultVote[]
+
+  @@unique([guideId, contextKeyId])
+}
+
+model GuideContextDefaultVote {
+  id                String   @id @default(cuid())
+  guideContextKeyId String
+  userId            String
+  contextValueId    String
+  votedAt           DateTime @default(now())
+
+  guideContextKey GuideContextKey @relation(fields: [guideContextKeyId], references: [id], onDelete: Cascade)
+  user            User            @relation(fields: [userId], references: [id])
+  contextValue    ContextValue    @relation(fields: [contextValueId], references: [id])
+
+  @@unique([guideContextKeyId, userId])
+}
+
+// ─── BLOCKS ───────────────────────────────────────────────────────────────────
+
+model Block {
+  id        String      @id @default(cuid())
+  slug      String      @unique
+  title     String
+  authorId  String
+  status    GuideStatus @default(DRAFT)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  author       User              @relation(fields: [authorId], references: [id])
+  variants     BlockVariant[]
+  guideRefs    GuideBlock[]
+  variantVotes BlockVariantVote[]
+}
+
+// contextSpec: null = universal default; {"microcontroller":"esp32-wroom"} = specific.
+// Keys in contextSpec JSON must be sorted alphabetically on write (canonicalizeSpec()).
+// Uniqueness enforced at app layer — Prisma cannot unique-index jsonb null.
+model BlockVariant {
+  id          String   @id @default(cuid())
+  blockId     String
+  contextSpec Json?
+  body        String
+  voteCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  block Block             @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  votes BlockVariantVote[]
+}
+
+// One vote per user per (block + contextSpec).
+// The unique index uses NULLS NOT DISTINCT — written manually in the migration SQL.
+model BlockVariantVote {
+  id          String   @id @default(cuid())
+  blockId     String
+  variantId   String
+  userId      String
+  contextSpec Json?
+  votedAt     DateTime @default(now())
+
+  block   Block        @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  variant BlockVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id])
+
+  @@index([blockId, userId])
+}
+
+// Tracks which blocks appear in which guide (for management UIs, not rendering).
+// Kept in sync by the PUT /api/guides/[id] transaction.
+model GuideBlock {
+  id        String   @id @default(cuid())
+  guideId   String
+  blockId   String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  guide Guide @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  block Block @relation(fields: [blockId], references: [id])
+
+  @@unique([guideId, blockId])
+  @@index([guideId, order])
 }

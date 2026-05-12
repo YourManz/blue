@@ -1,12 +1,30 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { DM_Serif_Display, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import Providers from "@/components/Providers";
 import { auth } from "@/lib/auth";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const serif = DM_Serif_Display({
+  weight: "400",
+  variable: "--font-dm-serif",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const sans = IBM_Plex_Sans({
+  weight: ["400", "500", "600"],
+  variable: "--font-ibm-plex",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const mono = IBM_Plex_Mono({
+  weight: ["400"],
+  variable: "--font-ibm-plex-mono",
+  subsets: ["latin"],
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "BLUE — Broad Learning Universal Education",
@@ -16,14 +34,19 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-gray-50 text-gray-900">
+    <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
+      <body className="min-h-screen flex flex-col bg-ink text-parchment font-sans">
         <Providers>
           <Nav session={session} />
           <main className="flex-1">{children}</main>
         </Providers>
-        <footer className="border-t border-gray-200 py-6 text-center text-sm text-gray-500">
-          BLUE — Free knowledge for everyone.
+        <footer className="border-t border-wire mt-16">
+          <div className="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+            <span className="font-serif text-gold text-sm">BLUE</span>
+            <span className="font-mono text-xs text-smoke tracking-widest uppercase">
+              Free knowledge for everyone
+            </span>
+          </div>
         </footer>
       </body>
     </html>

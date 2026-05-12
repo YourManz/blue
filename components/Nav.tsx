@@ -6,47 +6,57 @@ import type { Session } from "next-auth";
 
 export default function Nav({ session }: { session: Session | null }) {
   return (
-    <header className="border-b border-gray-200 bg-white">
-      <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-        <Link href="/" className="font-bold text-blue-700 text-lg tracking-tight">
+    <header className="border-b border-wire bg-ink sticky top-0 z-50">
+      <div className="max-w-6xl mx-auto px-6 h-12 flex items-center justify-between">
+        <Link href="/" className="font-serif text-gold text-xl leading-none">
           BLUE
         </Link>
 
-        <nav className="flex items-center gap-6 text-sm">
-          <Link href="/subjects" className="text-gray-600 hover:text-gray-900">
-            Subjects
-          </Link>
-          <Link href="/hierarchies" className="text-gray-600 hover:text-gray-900">
-            Hierarchies
-          </Link>
-          <Link href="/search" className="text-gray-600 hover:text-gray-900">
-            Search
-          </Link>
+        <nav className="flex items-center gap-8">
+          <div className="flex items-center gap-6">
+            {["Subjects", "Hierarchies", "Blocks", "Search"].map((label) => (
+              <Link
+                key={label}
+                href={`/${label.toLowerCase()}`}
+                className="font-mono text-xs text-smoke uppercase tracking-widest hover:text-parchment transition-colors"
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
+
+          <div className="w-px h-4 bg-wire" />
 
           {session ? (
-            <>
-              <Link href="/dashboard" className="text-gray-600 hover:text-gray-900">
+            <div className="flex items-center gap-6">
+              <Link
+                href="/dashboard"
+                className="font-mono text-xs text-smoke uppercase tracking-widest hover:text-parchment transition-colors"
+              >
                 Dashboard
               </Link>
               <button
                 onClick={() => signOut()}
-                className="text-gray-600 hover:text-gray-900"
+                className="font-mono text-xs text-smoke uppercase tracking-widest hover:text-parchment transition-colors"
               >
                 Sign out
               </button>
-            </>
+            </div>
           ) : (
-            <>
-              <Link href="/login" className="text-gray-600 hover:text-gray-900">
+            <div className="flex items-center gap-5">
+              <Link
+                href="/login"
+                className="font-mono text-xs text-smoke uppercase tracking-widest hover:text-parchment transition-colors"
+              >
                 Sign in
               </Link>
               <Link
                 href="/register"
-                className="bg-blue-600 text-white px-3 py-1.5 rounded-md hover:bg-blue-700 transition-colors"
+                className="font-mono text-xs bg-gold text-ink px-3 py-1.5 uppercase tracking-widest hover:opacity-90 transition-opacity"
               >
                 Get started
               </Link>
-            </>
+            </div>
           )}
         </nav>
       </div>

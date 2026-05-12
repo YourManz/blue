@@ -3,6 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import GuideActions from "./GuideActions";
+import GuideBodyClient from "@/components/GuideBodyClient";
+import { STATUS_LABELS } from "@/lib/status";
+import {
+  extractBlockSlugs,
+  buildVariantMap,
+  buildActiveContext,
+  splitIntoSegments,
+} from "@/lib/blocks";
+import type { ContextKeyDef } from "@/lib/blocks";
 
 export default async function GuidePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -36,141 +45,183 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   });
   if (!guide) notFound();
 
+  const body = guide.currentVersion?.body ?? "";
+  const slugs = extractBlockSlugs(body);
+
+  const [blocks, guideContextKeys] = await Promise.all([
+    slugs.length > 0
+      ? db.block.findMany({ where: { slug: { in: slugs }, status: "PUBLISHED" }, include: { variants: true } })
+      : Promise.resolve([]),
+    db.guideContextKey.findMany({
+      where: { guideId: guide.id },
+      include: {
+        contextKey: { include: { values: { orderBy: { label: "asc" }, select: { id: true, slug: true, label: true } } } },
+        defaultValue: { select: { id: true, slug: true, label: true } },
+      },
+    }),
+  ]);
+
+  const variantMap = buildVariantMap(blocks);
+  const segments = splitIntoSegments(body);
+  const contextKeyDefs: ContextKeyDef[] = guideContextKeys.map((gck) => ({
+    slug: gck.contextKey.slug,
+    label: gck.contextKey.label,
+    values: gck.contextKey.values,
+    defaultValueSlug: gck.defaultValue?.slug ?? null,
+  }));
+
   const isAuthorOrAdmin = session && (session.user.id === guide.authorId || session.user.role === "ADMIN");
   const primaryLink = guide.hierarchyLinks.find((l) => l.isPrimary) ?? guide.hierarchyLinks[0];
 
-  const statusColors: Record<string, string> = {
-    DRAFT: "bg-gray-100 text-gray-600",
-    PENDING_REVIEW: "bg-yellow-100 text-yellow-700",
-    UNDER_REVIEW: "bg-blue-100 text-blue-700",
-    PUBLISHED: "bg-green-100 text-green-700",
-    NEEDS_REVISION: "bg-red-100 text-red-700",
-    ARCHIVED: "bg-gray-100 text-gray-500",
-  };
-
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10">
+    <div className="max-w-6xl mx-auto px-6 py-12">
       {/* Breadcrumb */}
       {primaryLink && (
-        <div className="text-sm text-gray-500 mb-4 flex gap-1 items-center flex-wrap">
-          <Link href="/subjects" className="text-blue-600 hover:underline">Subjects</Link>
+        <div className="font-mono text-xs text-smoke uppercase tracking-widest mb-8 flex gap-2 items-center flex-wrap">
+          <Link href="/subjects" className="hover:text-parchment transition-colors">Subjects</Link>
           <span>/</span>
-          <Link href={`/subjects/${primaryLink.hierarchy.subject.slug}`} className="text-blue-600 hover:underline">
+          <Link href={`/subjects/${primaryLink.hierarchy.subject.slug}`} className="hover:text-parchment transition-colors">
             {primaryLink.hierarchy.subject.name}
           </Link>
           <span>/</span>
-          <Link href={`/hierarchies/${primaryLink.hierarchy.slug}`} className="text-blue-600 hover:underline">
+          <Link href={`/hierarchies/${primaryLink.hierarchy.slug}`} className="hover:text-parchment transition-colors">
             {primaryLink.hierarchy.name}
           </Link>
           <span>/</span>
-          <span className="text-gray-700">Level {primaryLink.level.levelNumber}</span>
+          <span>Level {primaryLink.level.levelNumber}</span>
         </div>
       )}
 
-      <div className="flex gap-8">
-        {/* Main content */}
-        <div className="flex-1 min-w-0">
+      <div className="flex gap-14">
+        {/* Main */}
+        <article className="flex-1 min-w-0">
           {/* Header */}
-          <div className="flex items-start gap-3 mb-2">
-            <h1 className="text-3xl font-bold text-gray-900 flex-1">{guide.title}</h1>
-            <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0 ${statusColors[guide.status]}`}>
-              {guide.status.replace(/_/g, " ")}
-            </span>
-          </div>
-          <p className="text-gray-600 text-lg mb-4">{guide.summary}</p>
-          <div className="flex items-center gap-4 text-xs text-gray-400 mb-6">
-            <span>by {guide.author.name}</span>
-            <span>{guide._count.versions} versions</span>
-            <span>{guide.viewCount} views</span>
-            <Link href={`/guides/${slug}/history`} className="text-blue-600 hover:underline">history</Link>
-            <Link href={`/guides/${slug}/discuss`} className="text-blue-600 hover:underline">
-              {guide._count.comments} comments
-            </Link>
+          <div className="border-b border-wire pb-8 mb-8">
+            <h1 className="font-serif text-4xl text-parchment leading-tight mb-3">
+              {guide.title}
+            </h1>
+            <p className="text-smoke text-lg leading-relaxed mb-5">{guide.summary}</p>
+            <div className="flex items-center gap-5 font-mono text-xs text-smoke uppercase tracking-widest">
+              <span>{guide.author.name}</span>
+              <span>·</span>
+              <span>{guide._count.versions} {guide._count.versions === 1 ? "version" : "versions"}</span>
+              <span>·</span>
+              <span>{guide.viewCount} views</span>
+              <span>·</span>
+              <Link href={`/guides/${slug}/history`} className="hover:text-parchment transition-colors">
+                History
+              </Link>
+              <span>·</span>
+              <Link href={`/guides/${slug}/discuss`} className="hover:text-parchment transition-colors">
+                {guide._count.comments} comments
+              </Link>
+              <span className="ml-auto text-gold">{STATUS_LABELS[guide.status] ?? guide.status}</span>
+            </div>
           </div>
 
-          {/* Actions bar */}
+          {/* Actions */}
           {(isAuthorOrAdmin || session) && (
-            <GuideActions
-              guideId={guide.id}
-              guideSlug={slug}
-              status={guide.status}
-              isAuthorOrAdmin={!!isAuthorOrAdmin}
-              isSignedIn={!!session}
-            />
+            <div className="mb-8">
+              <GuideActions
+                guideId={guide.id}
+                guideSlug={slug}
+                status={guide.status}
+                isAuthorOrAdmin={!!isAuthorOrAdmin}
+                isSignedIn={!!session}
+              />
+            </div>
           )}
 
-          {/* Materials needed */}
+          {/* Materials */}
           {guide.currentVersion?.materialsNeeded && (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
-              <h3 className="font-semibold text-amber-800 mb-2 text-sm">Materials needed</h3>
-              <p className="text-sm text-amber-700 whitespace-pre-line">{guide.currentVersion.materialsNeeded}</p>
+            <div className="border-l-2 border-gold bg-gold-dim px-5 py-4 mb-8">
+              <p className="font-mono text-xs text-gold uppercase tracking-widest mb-2">
+                Materials needed
+              </p>
+              <p className="text-sm text-parchment leading-relaxed whitespace-pre-line">
+                {guide.currentVersion.materialsNeeded}
+              </p>
             </div>
           )}
 
           {/* Body */}
-          <div className="prose prose-gray max-w-none">
-            {guide.currentVersion?.body ? (
-              <MarkdownRenderer content={guide.currentVersion.body} />
-            ) : (
-              <p className="text-gray-400 italic">No content yet.</p>
-            )}
-          </div>
+          {guide.currentVersion?.body ? (
+            <GuideBodyClient
+              segments={segments}
+              variantMap={variantMap}
+              contextKeys={contextKeyDefs}
+              guideSlug={slug}
+            />
+          ) : (
+            <p className="text-smoke italic font-mono text-sm">No content yet.</p>
+          )}
 
           {/* Methods */}
           {guide.methods.length > 0 && (
-            <section className="mt-10 border-t border-gray-200 pt-8">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">
-                Methods ({guide.methods.length})
-              </h2>
-              <div className="space-y-4">
-                {guide.methods.map((m) => (
-                  <div key={m.id} className="bg-gray-50 border border-gray-200 rounded-xl p-5">
-                    <h3 className="font-semibold text-gray-900 mb-2">{m.currentVersion?.title ?? m.title}</h3>
-                    <p className="text-sm text-gray-600">{m.currentVersion?.summary ?? m.summary}</p>
+            <section className="mt-14 border-t border-wire pt-10">
+              <p className="font-mono text-xs text-smoke uppercase tracking-[0.2em] mb-6">
+                Methods — {guide.methods.length} approaches
+              </p>
+              <div className="divide-y divide-wire">
+                {guide.methods.map((m, i) => (
+                  <div key={m.id} className="py-6">
+                    <div className="flex items-baseline gap-4 mb-2">
+                      <span className="font-serif text-xl text-gold">{String(i + 1).padStart(2, "0")}</span>
+                      <h3 className="font-sans font-medium text-parchment">
+                        {m.currentVersion?.title ?? m.title}
+                      </h3>
+                    </div>
+                    <p className="text-smoke text-sm leading-relaxed ml-8">
+                      {m.currentVersion?.summary ?? m.summary}
+                    </p>
                   </div>
                 ))}
               </div>
             </section>
           )}
-        </div>
+        </article>
 
         {/* Sidebar */}
-        <aside className="w-64 shrink-0">
-          {/* Prerequisites */}
+        <aside className="w-52 shrink-0 space-y-8">
           {guide.prerequisites.length > 0 && (
-            <div className="bg-white border border-gray-200 rounded-xl p-4 mb-4">
-              <h3 className="font-semibold text-gray-900 mb-3 text-sm">Prerequisites</h3>
-              <ul className="space-y-2">
+            <div>
+              <p className="font-mono text-xs text-smoke uppercase tracking-widest mb-4 pb-2 border-b border-wire">
+                Prerequisites
+              </p>
+              <ul className="space-y-3">
                 {guide.prerequisites.map(({ prerequisite }) => (
                   <li key={prerequisite.id}>
                     <Link
                       href={`/guides/${prerequisite.slug}`}
-                      className="text-sm text-blue-600 hover:underline block"
+                      className="text-sm text-smoke hover:text-gold transition-colors block"
                     >
                       {prerequisite.title}
                     </Link>
-                    <p className="text-xs text-gray-400 mt-0.5 line-clamp-2">{prerequisite.summary}</p>
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
-          {/* Also appears in */}
           {guide.hierarchyLinks.length > 1 && (
-            <div className="bg-white border border-gray-200 rounded-xl p-4">
-              <h3 className="font-semibold text-gray-900 mb-3 text-sm">Also in</h3>
-              <ul className="space-y-2">
-                {guide.hierarchyLinks
-                  .filter((l) => !l.isPrimary)
-                  .map((l) => (
-                    <li key={l.id}>
-                      <Link href={`/hierarchies/${l.hierarchy.slug}`} className="text-sm text-blue-600 hover:underline">
-                        {l.hierarchy.name}
-                      </Link>
-                      <span className="text-xs text-gray-400 ml-1">L{l.level.levelNumber}</span>
-                    </li>
-                  ))}
+            <div>
+              <p className="font-mono text-xs text-smoke uppercase tracking-widest mb-4 pb-2 border-b border-wire">
+                Also in
+              </p>
+              <ul className="space-y-3">
+                {guide.hierarchyLinks.filter((l) => !l.isPrimary).map((l) => (
+                  <li key={l.id}>
+                    <Link
+                      href={`/hierarchies/${l.hierarchy.slug}`}
+                      className="text-sm text-smoke hover:text-gold transition-colors block"
+                    >
+                      {l.hierarchy.name}
+                      <span className="font-mono text-xs ml-1 text-smoke opacity-60">
+                        L{l.level.levelNumber}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
           )}
@@ -180,18 +231,3 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   );
 }
 
-function MarkdownRenderer({ content }: { content: string }) {
-  const lines = content.split("\n");
-  return (
-    <div className="space-y-2">
-      {lines.map((line, i) => {
-        if (line.startsWith("# ")) return <h1 key={i} className="text-2xl font-bold mt-6 mb-3">{line.slice(2)}</h1>;
-        if (line.startsWith("## ")) return <h2 key={i} className="text-xl font-bold mt-5 mb-2">{line.slice(3)}</h2>;
-        if (line.startsWith("### ")) return <h3 key={i} className="text-lg font-semibold mt-4 mb-2">{line.slice(4)}</h3>;
-        if (line.startsWith("- ")) return <li key={i} className="list-disc ml-4 text-gray-700">{line.slice(2)}</li>;
-        if (line === "") return <div key={i} className="h-2" />;
-        return <p key={i} className="text-gray-700 leading-relaxed">{line}</p>;
-      })}
-    </div>
-  );
-}

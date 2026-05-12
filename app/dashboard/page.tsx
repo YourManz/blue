@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import Link from "next/link";
+import { STATUS_DOT } from "@/lib/status";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -11,101 +12,87 @@ export default async function DashboardPage() {
     db.guide.findMany({
       where: { authorId: session.user.id },
       orderBy: { updatedAt: "desc" },
-      take: 10,
+      take: 20,
       select: { id: true, slug: true, title: true, status: true, updatedAt: true },
     }),
     db.verifierQualification.findMany({
       where: { userId: session.user.id, isActive: true },
-      include: { subject: { select: { name: true } } },
+      include: { subject: { select: { name: true, slug: true } } },
     }),
   ]);
 
-  const statusColors: Record<string, string> = {
-    DRAFT: "bg-gray-100 text-gray-600",
-    PENDING_REVIEW: "bg-yellow-100 text-yellow-700",
-    UNDER_REVIEW: "bg-blue-100 text-blue-700",
-    PUBLISHED: "bg-green-100 text-green-700",
-    NEEDS_REVISION: "bg-red-100 text-red-700",
-    ARCHIVED: "bg-gray-100 text-gray-500",
-  };
-
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-6xl mx-auto px-6 py-12">
+      <div className="border-b border-wire pb-8 mb-10 flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-500 text-sm mt-1">Welcome back, {session.user.name}</p>
+          <p className="font-mono text-xs text-smoke uppercase tracking-[0.2em] mb-3">
+            {session.user.name}
+          </p>
+          <h1 className="font-serif text-4xl text-parchment">Dashboard</h1>
         </div>
         <Link
           href="/guides/new"
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+          className="font-mono text-xs bg-gold text-ink px-4 py-2.5 uppercase tracking-widest hover:opacity-90 transition-opacity"
         >
           + New guide
         </Link>
       </div>
 
-      {/* My Guides */}
-      <section className="mb-10">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">My guides</h2>
-        {myGuides.length === 0 ? (
-          <p className="text-gray-500 text-sm">
-            You haven&apos;t written any guides yet.{" "}
-            <Link href="/guides/new" className="text-blue-600 hover:underline">
-              Start your first one.
-            </Link>
+      {/* Qualifications */}
+      {myQualifications.length > 0 && (
+        <div className="mb-10">
+          <p className="font-mono text-xs text-smoke uppercase tracking-widest mb-4">
+            Verifier qualifications
           </p>
-        ) : (
-          <div className="space-y-2">
-            {myGuides.map((g) => (
-              <div
-                key={g.id}
-                className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-4 py-3"
-              >
-                <div>
-                  <Link
-                    href={`/guides/${g.slug}`}
-                    className="font-medium text-gray-900 hover:text-blue-600"
-                  >
-                    {g.title}
-                  </Link>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    Updated {new Date(g.updatedAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <span
-                  className={`text-xs px-2 py-1 rounded-full font-medium ${statusColors[g.status] ?? "bg-gray-100 text-gray-600"}`}
-                >
-                  {g.status.replace("_", " ")}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Verifier Qualifications */}
-      <section>
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">Verifier qualifications</h2>
-        {myQualifications.length === 0 ? (
-          <p className="text-gray-500 text-sm">
-            You are not yet a verifier in any subject.{" "}
-            <Link href="/subjects" className="text-blue-600 hover:underline">
-              Browse subjects to take tests.
-            </Link>
-          </p>
-        ) : (
           <div className="flex flex-wrap gap-2">
             {myQualifications.map((q) => (
-              <span
+              <Link
                 key={q.id}
-                className="bg-blue-50 text-blue-700 border border-blue-200 text-sm px-3 py-1 rounded-full"
+                href={`/subjects/${q.subject.slug}`}
+                className="font-mono text-xs border border-wire text-smoke px-3 py-1.5 uppercase tracking-widest hover:border-gold hover:text-gold transition-colors"
               >
-                {q.subject.name} — up to level {q.maxLevel}
-              </span>
+                {q.subject.name} · L{q.maxLevel}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Guides */}
+      <div>
+        <p className="font-mono text-xs text-smoke uppercase tracking-widest mb-4">
+          My guides — {myGuides.length}
+        </p>
+        {myGuides.length === 0 ? (
+          <p className="text-smoke text-sm">
+            No guides yet.{" "}
+            <Link href="/guides/new" className="text-gold hover:opacity-80">
+              Write your first one.
+            </Link>
+          </p>
+        ) : (
+          <div className="divide-y divide-wire border-t border-wire">
+            {myGuides.map((g) => (
+              <Link
+                key={g.id}
+                href={`/guides/${g.slug}`}
+                className="flex items-center justify-between py-4 group"
+              >
+                <div className="flex items-center gap-3">
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${STATUS_DOT[g.status] ?? "bg-smoke"}`} />
+                  <span className="font-sans text-parchment group-hover:text-gold transition-colors">
+                    {g.title}
+                  </span>
+                </div>
+                <div className="font-mono text-xs text-smoke flex items-center gap-6 shrink-0 ml-4">
+                  <span>{g.status.replace(/_/g, " ")}</span>
+                  <span>{new Date(g.updatedAt).toLocaleDateString()}</span>
+                </div>
+              </Link>
             ))}
           </div>
         )}
-      </section>
+      </div>
     </div>
   );
 }

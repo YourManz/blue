@@ -25,7 +25,7 @@ export default function GuideActions({ guideId, guideSlug, status, isAuthorOrAdm
       body: JSON.stringify({ value }),
     });
     setVoting(false);
-    setMsg(res.ok ? (value === 1 ? "Upvoted!" : "Downvoted.") : "Failed to vote.");
+    setMsg(res.ok ? (value === 1 ? "Upvoted" : "Downvoted") : "Failed");
   }
 
   async function submitForReview() {
@@ -34,21 +34,20 @@ export default function GuideActions({ guideId, guideSlug, status, isAuthorOrAdm
     const res = await fetch(`/api/guides/${guideId}/submit`, { method: "POST" });
     setSubmitting(false);
     if (res.ok) {
-      setMsg("Submitted for review!");
+      setMsg("Submitted for review");
       window.location.reload();
     } else {
       const data = await res.json();
-      setMsg(data.error ?? "Submission failed.");
+      setMsg(data.error ?? "Submission failed");
     }
   }
 
+  const btnBase = "font-mono text-xs uppercase tracking-widest px-4 py-2 transition-colors";
+
   return (
-    <div className="flex items-center gap-3 mb-6 flex-wrap">
+    <div className="flex items-center gap-4 flex-wrap">
       {isAuthorOrAdmin && (
-        <Link
-          href={`/guides/${guideSlug}/edit`}
-          className="text-sm border border-gray-300 px-3 py-1.5 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
-        >
+        <Link href={`/guides/${guideSlug}/edit`} className={`${btnBase} border border-wire text-smoke hover:border-parchment hover:text-parchment`}>
           Edit
         </Link>
       )}
@@ -56,30 +55,24 @@ export default function GuideActions({ guideId, guideSlug, status, isAuthorOrAdm
         <button
           onClick={submitForReview}
           disabled={submitting}
-          className="text-sm bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+          className={`${btnBase} bg-gold text-ink hover:opacity-90 disabled:opacity-40`}
         >
           {submitting ? "Submitting…" : "Submit for review"}
         </button>
       )}
       {isSignedIn && status === "PUBLISHED" && (
-        <div className="flex items-center gap-1 ml-auto">
-          <button
-            onClick={() => vote(1)}
-            disabled={voting}
-            className="text-sm border border-gray-300 px-3 py-1.5 rounded-lg text-gray-700 hover:bg-green-50 hover:border-green-400 transition-colors disabled:opacity-50"
-          >
-            👍
+        <div className="flex items-center gap-2 ml-auto">
+          <button onClick={() => vote(1)} disabled={voting}
+            className={`${btnBase} border border-wire text-smoke hover:border-parchment hover:text-parchment disabled:opacity-40`}>
+            ↑
           </button>
-          <button
-            onClick={() => vote(-1)}
-            disabled={voting}
-            className="text-sm border border-gray-300 px-3 py-1.5 rounded-lg text-gray-700 hover:bg-red-50 hover:border-red-400 transition-colors disabled:opacity-50"
-          >
-            👎
+          <button onClick={() => vote(-1)} disabled={voting}
+            className={`${btnBase} border border-wire text-smoke hover:border-parchment hover:text-parchment disabled:opacity-40`}>
+            ↓
           </button>
         </div>
       )}
-      {msg && <span className="text-sm text-gray-500">{msg}</span>}
+      {msg && <span className="font-mono text-xs text-smoke">{msg}</span>}
     </div>
   );
 }

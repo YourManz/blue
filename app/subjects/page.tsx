@@ -8,29 +8,41 @@ export default async function SubjectsPage() {
   });
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10">
-      <h1 className="text-3xl font-bold text-gray-900 mb-2">Subjects</h1>
-      <p className="text-gray-500 mb-8">Browse knowledge domains and the hierarchies within them.</p>
+    <div className="max-w-6xl mx-auto px-6 py-12">
+      <div className="border-b border-wire pb-8 mb-8 flex items-end justify-between">
+        <div>
+          <p className="font-mono text-xs text-smoke uppercase tracking-[0.2em] mb-3">
+            Knowledge domains
+          </p>
+          <h1 className="font-serif text-4xl text-parchment">Subjects</h1>
+        </div>
+        <span className="font-mono text-xs text-smoke">{subjects.length} total</span>
+      </div>
 
       {subjects.length === 0 ? (
-        <p className="text-gray-500">No subjects yet.</p>
+        <p className="text-smoke font-mono text-sm">No subjects yet.</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="divide-y divide-wire">
           {subjects.map((s) => (
             <Link
               key={s.id}
               href={`/subjects/${s.slug}`}
-              className="bg-white border border-gray-200 rounded-xl p-5 hover:border-blue-400 hover:shadow-sm transition-all group"
+              className="flex items-center justify-between py-5 group"
             >
-              <h2 className="text-lg font-semibold text-gray-900 group-hover:text-blue-700 mb-1">
-                {s.name}
-              </h2>
-              {s.description && (
-                <p className="text-sm text-gray-500 mb-3">{s.description}</p>
-              )}
-              <p className="text-xs text-gray-400">
-                {s._count.hierarchies} {s._count.hierarchies === 1 ? "hierarchy" : "hierarchies"}
-              </p>
+              <div>
+                <h2 className="font-sans font-medium text-parchment group-hover:text-gold transition-colors">
+                  {s.name}
+                </h2>
+                {s.description && (
+                  <p className="text-smoke text-sm mt-1">{s.description}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-6 shrink-0 ml-8">
+                <span className="font-mono text-xs text-smoke">
+                  {s._count.hierarchies} {s._count.hierarchies === 1 ? "hierarchy" : "hierarchies"}
+                </span>
+                <span className="text-smoke group-hover:text-gold transition-colors text-sm">→</span>
+              </div>
             </Link>
           ))}
         </div>

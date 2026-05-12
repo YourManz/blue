@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { updateGuideSchema } from "@/lib/validation/guide";
+import { extractBlockSlugs } from "@/lib/blocks";
 import { z } from "zod";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -76,7 +77,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           changeNote: body.changeNote ?? "Updated",
         },
       });
-      return tx.guide.update({
+      const guide = await tx.guide.update({
         where: { id },
         data: {
           title: body.title,
@@ -86,6 +87,24 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           status: "DRAFT",
         },
       });
+
+      // Sync GuideBlock join rows with current block references in body
+      const slugs = extractBlockSlugs(body.body);
+      const referencedBlocks = slugs.length > 0
+        ? await tx.block.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } })
+        : [];
+      await tx.guideBlock.deleteMany({ where: { guideId: id } });
+      if (referencedBlocks.length > 0) {
+        await tx.guideBlock.createMany({
+          data: referencedBlocks.map((b) => ({
+            guideId: id,
+            blockId: b.id,
+            order: slugs.indexOf(b.slug),
+          })),
+        });
+      }
+
+      return guide;
     });
 
     return NextResponse.json(updated);
